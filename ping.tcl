@@ -1,0 +1,73 @@
+set ns [new Simulator]
+set color 1 blue
+set colot 2 red
+set ntrace [open ping.tr w]
+$ns trace-all $ntrace 
+set namfile [open ping.nam w]
+$ns namtrace-all $namfile 
+
+proc Finish{} {
+    global ns ntrace namfile 
+    $ns flush-trace 
+    close $ntrace 
+    close $namfile 
+    exec nam ping.nam &
+    exec echo "The number of ping packects dropped are" & 
+    exec grep "^d" ping.tr | cut -d " " -f 5 | grep -c "ping" & 
+    exit 0
+}
+
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+set n4 [$ns node]
+set n5 [$ns node]
+
+$ns duplex-link $n0 $n1 1Mb 10ms DropTail
+$ns duplex-link $n1 $n2 1Mb 10ms DropTail
+$ns duplex-link $n2 $n3 1Mb 10ms DropTail
+$ns duplex-link $n3 $n4 1Mb 10ms DropTail
+$ns duplex-link $n4 $n5 1Mb 10ms DropTail 
+
+Agent/Ping instproc recv { from rtt } {
+    $self instvar node_
+    puts "node [$node_ id] received ping from $from with rund trip time $rtt ms"
+}
+
+set p0 [new Agent/Ping]
+$p0 set calss_ 1
+$ns attach-agent $n0 $p0 
+set p1 [new Agent/Ping]
+$p1 set class_ 1
+$ns attach-agent $n5 $p1
+$ns connect $p0 $p1 
+
+$ns queue-limit $n2 $n3 2 
+$ns duplx-link-op $n2 $n3 queuePos 0.5 
+
+set tcp0 [new Agent/TCP]
+$tcp0 set class_ 2
+$ns attach-agent $n2 $tcp0 
+set sink0 [new Agent/TCPSink]
+$sink0 set class_ 2
+$ns attach-agent $n4 $sink0 
+$ns connect $tcp0 $sink0 
+
+set cbr0 [new Application/Traffic/CBR]
+$cbr0 set type_ CBR 
+$cbr0 set packetSize_ 500
+$cbr0 set rate_ 1Mb 
+$cbr0 attach-agent $tcp0 
+
+$ns at 0.2 "$p0 send"
+$ns at 0.4 "$p1 send"
+$ns at 0.4 "$cbr0 start"
+$ns at 0.6 "$p0 send"
+$ns at 0.8 "$p1 send"
+$ns at 1.2 "$cbr0 stop"
+$ns at 1.4 "$p0 send"
+$ns at 1.6 "$p1 send" 
+$ns at 1.8 "Finish" 
+
+$ns run 
